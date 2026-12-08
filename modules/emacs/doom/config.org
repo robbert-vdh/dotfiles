@@ -37,6 +37,7 @@
   - [[#lsp][LSP]]
   - [[#magit-and-diffing][Magit and diffing]]
     - [[#magit-delta][Magit Delta]]
+    - [[#colored-blame-dates][Colored blame dates]]
     - [[#magit-todos][Magit Todos]]
     - [[#code-review-mode][=code-review-mode=]]
   - [[#page-break-lines][Page break lines]]
@@ -592,6 +593,56 @@ This adds syntax highlighting and words diffs to magit's buffers.
   (setq magit-delta-default-dark-theme "Nord"
         magit-delta-default-light-theme "OneHalfLight")
   (magit-delta-mode))
+#+end_src
+
+*** Colored blame dates
+Magit does not have a built-in way to color hunsk in blames by date. This
+changes the date to a gradient that goes from red (for new code) to blue (for
+old code), making it easier to visually group related changes.
+
+#+begin_src emacs-lisp
+(after! magit
+  (defun +robbert--magit-blame-date-color (timestamp)
+    "Return a face plist shading TIMESTAMP's age on a red-to-blue-grey gradient."
+    (let* ((dark (eq (frame-parameter nil 'background-mode) 'dark))
+           (rgb (lambda (hex)
+                  (mapcar (lambda (i)
+                            (/ (string-to-number (substring hex i (+ i 2)) 16)
+                               255.0))
+                          '(1 3 5))))
+           (new (funcall rgb (if dark "#ff7b72" "#b42318")))
+           (old (funcall rgb (if dark "#8cb8e8" "#315f85")))
+           (days (/ (max 0 (- (float-time) (string-to-number timestamp))) 86400))
+           (f (min 1.0 (/ (log (+ 1 days)) (log 731)))))
+      (list :inherit 'magit-blame-heading
+            :weight 'bold
+            :foreground (apply #'color-rgb-to-hex
+                               (append
+                                (cl-mapcar (lambda (a b) (+ a (* f (- b a))))
+                                           new old)
+                                '(2))))))
+
+  (defun +robbert--magit-blame-color-heading-date (orig-fn overlay)
+    (prog1 (funcall orig-fn overlay)
+      (let* ((revinfo (overlay-get overlay 'magit-blame-revinfo))
+             (timestamp (cdr (assoc "committer-time" revinfo)))
+             (timezone (or (cdr (assoc "committer-tz" revinfo)) "+0000"))
+             (heading (overlay-get overlay 'before-string))
+             (date (and timestamp
+                        (magit-blame--format-time-string timestamp timezone))))
+        (when (and (stringp heading) (stringp date)
+                   (string-match (regexp-quote date) heading))
+          (let ((beg (match-beginning 0))
+                (end (match-end 0))
+                (heading (copy-sequence heading)))
+            (add-text-properties
+             beg end
+             (list 'font-lock-face (+robbert--magit-blame-date-color timestamp))
+             heading)
+            (overlay-put overlay 'before-string heading))))))
+
+  (advice-add #'magit-blame--update-heading-overlay :around
+              #'+robbert--magit-blame-color-heading-date))
 #+end_src
 
 *** Magit Todos
