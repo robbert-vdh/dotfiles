@@ -50,6 +50,7 @@
   - [[#agda2][Agda2]]
   - [[#c][C#]]
   - [[#cc][CC]]
+    - [[#comment-lien-breaks][Comment lien breaks]]
     - [[#meson-build-system][Meson build system]]
   - [[#configuration-files][Configuration files]]
   - [[#haskell][Haskell]]
@@ -761,6 +762,28 @@ implementation files have the same file name.
       :map (c-mode-map c++-mode-map c-ts-base-mode-map)
       :localleader
       "o" #'lsp-clangd-find-other-file)
+#+end_src
+
+*** Comment lien breaks
+Workaround for =+electric-continue-comments= breaking comments when pressing
+enter.
+
+#+begin_src emacs-lisp
+(defun +robbert/c-comment-aware-return ()
+  (interactive "*")
+  (if (and (doom-point-in-comment-p)
+           (functionp comment-line-break-function))
+      (let ((electric-indent-mode nil))
+        (funcall comment-line-break-function nil))
+    (newline-and-indent)))
+
+(map! :after cc-mode
+      :map c-mode-base-map
+      :i "RET" #'+robbert/c-comment-aware-return)
+
+(map! :after c-ts-mode
+      :map c-ts-base-mode-map
+      :i "RET" #'+robbert/c-comment-aware-return)
 #+end_src
 
 *** Meson build system
